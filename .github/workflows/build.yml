@@ -23,32 +23,39 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
 
       - name: Extract project ZIP
         run: |
           mkdir -p extracted
           ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+
           if [ -z "$ZIP" ]; then
-            echo "Erreur : aucun fichier ZIP trouvé à la racine."
+            echo "ERREUR : aucun ZIP à la racine du dépôt."
             exit 1
           fi
+
+          echo "Archive trouvée : $ZIP"
           unzip -o "$ZIP" -d extracted
 
-      - name: Locate pom.xml
+      - name: Find Maven project
         id: locate
         run: |
           POM=$(find extracted -type f -name pom.xml | head -n 1)
+
           if [ -z "$POM" ]; then
-            echo "Erreur : aucun pom.xml trouvé dans le ZIP."
-            find extracted -maxdepth 4 -type f
+            echo "ERREUR : aucun pom.xml dans l'archive."
+            find extracted -maxdepth 5 -type f
             exit 1
           fi
+
           echo "pom=$POM" >> "$GITHUB_OUTPUT"
           echo "Projet trouvé : $POM"
 
-      - name: Build with Maven
-        run: mvn --batch-mode --no-transfer-progress -f "${{ steps.locate.outputs.pom }}" clean package
+      - name: Compile with Maven
+        run: |
+          mvn --batch-mode --no-transfer-progress \
+            -f "${{ steps.locate.outputs.pom }}" \
+            clean package
 
       - name: Upload compiled JAR
         uses: actions/upload-artifact@v4
