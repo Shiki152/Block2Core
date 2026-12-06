@@ -4,7 +4,7 @@ name: Compiler OneBlockFR
 
 on:
   push:
-  workflow_dispatch:   # permet aussi de lancer à la main (onglet Actions > Run workflow)
+  workflow_dispatch:   # lancement manuel possible (onglet Actions > Run workflow)
 
 permissions:
   contents: read
@@ -22,11 +22,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Garder le cache Maven (accélère les builds suivants)
+      - name: Garder le cache Maven
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: maven-${{ hashFiles('OneBlockFR.zip') }}
+          key: maven-${{ hashFiles('OneBlockFR.zip', '.github/workflows/build.yml') }}
           restore-keys: maven-
 
       - name: Dézipper le projet
@@ -35,6 +35,7 @@ jobs:
             echo "::error::OneBlockFR.zip est introuvable à la racine du dépôt."
             exit 1
           fi
+          rm -rf projet
           unzip -q OneBlockFR.zip -d projet
           POM=$(find projet -name pom.xml -not -path '*/target/*' | head -n 1)
           if [ -z "$POM" ]; then
@@ -43,6 +44,15 @@ jobs:
           fi
           echo "PROJET_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
 
+      # Correctif de l'erreur « cannot find symbol : method icone() » (UpgradesMenu.java).
+      # Sans effet si le zip est déjà la version corrigée : tu peux donc garder l'ancien ou le nouveau zip.
+      - name: Appliquer le correctif icone() -> icon()
+        run: |
+          FICHIER=$(find "$PROJET_DIR" -name UpgradesMenu.java | head -n 1)
+          if [ -n "$FICHIER" ]; then
+            sed -i 's/categorie\.icone()/categorie.icon()/g' "$FICHIER"
+          fi
+
       - name: Compiler avec Maven
         run: mvn -B -ntp clean package
         working-directory: ${{ env.PROJET_DIR }}
@@ -50,10 +60,10 @@ jobs:
       - name: Préparer le jar
         run: |
           mkdir -p sortie
-          cp "${{ env.PROJET_DIR }}/target/OneBlockFR.jar" sortie/OneBlockFR.jar
+          cp "$PROJET_DIR/target/OneBlockFR.jar" sortie/OneBlockFR.jar
           ls -l sortie
 
-      # GitHub compresse l'artefact en .zip : tu téléchargeras donc OneBlockFR.zip contenant OneBlockFR.jar
+      # GitHub compresse l'artefact en .zip : tu téléchargeras OneBlockFR.zip contenant OneBlockFR.jar
       - name: Publier le résultat (zip contenant OneBlockFR.jar)
         uses: actions/upload-artifact@v4
         with:
